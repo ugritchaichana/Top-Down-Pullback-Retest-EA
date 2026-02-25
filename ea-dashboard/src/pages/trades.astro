@@ -1,0 +1,242 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Trade Journal" activePage="trades">
+  <div class="page-header">
+    <h1>📝 Trade Journal</h1>
+    <p class="subtitle">ประวัติ trade ทั้งหมด — คลิกที่ trade เพื่อดูเงื่อนไขที่ตรง</p>
+  </div>
+
+  <!-- Filters -->
+  <div class="card" style="padding:16px 20px;margin-bottom:20px">
+    <div class="filter-bar">
+      <select id="filter-symbol" class="filter-select">
+        <option value="">All Symbols</option>
+        <option value="EURUSD">EURUSD</option>
+        <option value="EURGBP">EURGBP</option>
+      </select>
+      <select id="filter-status" class="filter-select">
+        <option value="">All Status</option>
+        <option value="OPEN">Open</option>
+        <option value="CLOSED">Closed</option>
+      </select>
+      <button id="btn-refresh" class="btn-primary">🔄 Refresh</button>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div class="stats-grid" id="trade-summary">
+    <div class="stat-card">
+      <div class="label">Total Trades</div>
+      <div class="value" id="sum-total" style="color:var(--accent-blue)">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Win</div>
+      <div class="value" id="sum-wins" style="color:var(--accent-green)">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Loss</div>
+      <div class="value" id="sum-losses" style="color:var(--accent-red)">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Net PnL</div>
+      <div class="value" id="sum-pnl" style="color:var(--accent-teal)">$0</div>
+    </div>
+  </div>
+
+  <!-- Trade Table -->
+  <div class="card">
+    <table id="trade-table">
+      <thead>
+        <tr>
+          <th>#</th><th>Symbol</th><th>Dir</th><th>Entry</th>
+          <th>SL</th><th>TP</th><th>Lot</th><th>PnL</th>
+          <th>RR</th><th>Status</th><th>Open Time</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="trade-body">
+        <tr><td colspan="12" style="text-align:center;padding:40px;color:var(--text-muted)">Loading trades...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Trade Detail Modal -->
+  <div id="trade-modal" class="modal-overlay" style="display:none">
+    <div class="modal-content">
+      <button class="modal-close" id="modal-close">✕</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+</Layout>
+
+<style>
+.filter-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.filter-select {
+  background: var(--bg-secondary); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 14px; font-size: 13px; font-family: inherit;
+  cursor: pointer; outline: none; min-width: 140px;
+}
+.filter-select:focus { border-color: var(--accent-blue); }
+.btn-primary {
+  background: rgba(79,195,247,0.12); color: var(--accent-blue);
+  border: 1px solid rgba(79,195,247,0.25); border-radius: 8px;
+  padding: 8px 18px; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s;
+}
+.btn-primary:hover { background: rgba(79,195,247,0.2); }
+.pnl-positive { color: var(--accent-green) !important; font-weight: 600; }
+.pnl-negative { color: var(--accent-red) !important; font-weight: 600; }
+.btn-detail {
+  background: rgba(79,195,247,0.08); color: var(--accent-blue);
+  border: 1px solid rgba(79,195,247,0.2); border-radius: 6px;
+  padding: 4px 10px; font-size: 11px; cursor: pointer; transition: all 0.2s;
+}
+.btn-detail:hover { background: rgba(79,195,247,0.2); }
+
+.modal-overlay {
+  position: fixed; top:0; left:0; right:0; bottom:0;
+  background: rgba(0,0,0,0.7); backdrop-filter: blur(4px);
+  z-index: 200; display: flex; align-items: center; justify-content: center;
+}
+.modal-content {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: 16px; padding: 32px; width: 90%; max-width: 700px;
+  max-height: 85vh; overflow-y: auto; position: relative;
+  animation: fadeIn 0.3s ease;
+}
+.modal-close {
+  position: absolute; top: 16px; right: 16px; background: none;
+  border: none; color: var(--text-muted); font-size: 20px; cursor: pointer;
+}
+.modal-close:hover { color: var(--text-primary); }
+.rule-check { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.03); }
+.rule-check .icon { font-size: 16px; }
+.rule-check .name { color: var(--text-secondary); flex: 1; }
+.rule-check .detail { font-size: 11px; color: var(--text-muted); }
+</style>
+
+<script is:inline>
+const API = 'http://localhost:8000';
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadTrades();
+  document.getElementById('btn-refresh').addEventListener('click', loadTrades);
+  document.getElementById('filter-symbol').addEventListener('change', loadTrades);
+  document.getElementById('filter-status').addEventListener('change', loadTrades);
+  document.getElementById('modal-close').addEventListener('click', () => {
+    document.getElementById('trade-modal').style.display = 'none';
+  });
+  document.getElementById('trade-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'trade-modal') e.target.style.display = 'none';
+  });
+});
+
+async function loadTrades() {
+  const symbol = document.getElementById('filter-symbol').value;
+  const status = document.getElementById('filter-status').value;
+  let url = `${API}/api/trades?limit=200`;
+  if (symbol) url += `&symbol=${symbol}`;
+  if (status) url += `&status=${status}`;
+
+  try {
+    const trades = await fetch(url).then(r => r.json());
+    renderTrades(trades);
+    updateSummary(trades);
+  } catch (e) {
+    document.getElementById('trade-body').innerHTML =
+      '<tr><td colspan="12" style="text-align:center;padding:40px;color:var(--accent-red)">⚠️ API ไม่พร้อม — กรุณารัน uvicorn</td></tr>';
+  }
+}
+
+function renderTrades(trades) {
+  const body = document.getElementById('trade-body');
+  if (!trades.length) {
+    body.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:40px;color:var(--text-muted)">📭 ยังไม่มี trade</td></tr>';
+    return;
+  }
+  body.innerHTML = trades.map(t => `
+    <tr>
+      <td>${t.id}</td>
+      <td style="font-weight:600">${t.symbol}</td>
+      <td><span class="badge badge-${t.direction === 'BUY' ? 'pass' : 'danger'}">${t.direction}</span></td>
+      <td>${t.entry_price}</td>
+      <td>${t.sl}</td>
+      <td>${t.tp}</td>
+      <td>${t.lot}</td>
+      <td class="${t.pnl >= 0 ? 'pnl-positive' : 'pnl-negative'}">$${t.pnl?.toFixed(2) || '0.00'}</td>
+      <td>${t.rr_actual?.toFixed(2) || '—'}</td>
+      <td><span class="badge badge-${t.status === 'OPEN' ? 'warn' : 'pass'}">${t.status}</span></td>
+      <td style="font-size:11px">${t.open_time ? new Date(t.open_time).toLocaleString() : ''}</td>
+      <td><button class="btn-detail" onclick="showTradeDetail(${t.id})">🔍 Detail</button></td>
+    </tr>
+  `).join('');
+}
+
+function updateSummary(trades) {
+  const closed = trades.filter(t => t.status === 'CLOSED');
+  const wins = closed.filter(t => t.pnl > 0);
+  const pnl = closed.reduce((s, t) => s + (t.pnl || 0), 0);
+  document.getElementById('sum-total').textContent = trades.length;
+  document.getElementById('sum-wins').textContent = wins.length;
+  document.getElementById('sum-losses').textContent = closed.length - wins.length;
+  document.getElementById('sum-pnl').textContent = `$${pnl.toFixed(2)}`;
+  document.getElementById('sum-pnl').className = `value ${pnl >= 0 ? 'pnl-positive' : 'pnl-negative'}`;
+}
+
+async function showTradeDetail(tradeId) {
+  try {
+    const trade = await fetch(`${API}/api/trades/${tradeId}`).then(r => r.json());
+    const modal = document.getElementById('trade-modal');
+    const body = document.getElementById('modal-body');
+
+    body.innerHTML = `
+      <h2 style="margin-bottom:20px">📋 Trade #${trade.id} — ${trade.symbol} ${trade.direction}</h2>
+      <div class="stats-grid" style="margin-bottom:20px">
+        <div class="stat-card">
+          <div class="label">Entry</div>
+          <div class="value" style="font-size:20px">${trade.entry_price}</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">SL</div>
+          <div class="value" style="font-size:20px;color:var(--accent-red)">${trade.sl}</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">TP</div>
+          <div class="value" style="font-size:20px;color:var(--accent-green)">${trade.tp}</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">PnL</div>
+          <div class="value ${trade.pnl >= 0 ? 'pnl-positive' : 'pnl-negative'}" style="font-size:20px">$${trade.pnl?.toFixed(2) || '0.00'}</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <h3 style="margin:0 0 8px">📐 Entry Context</h3>
+        <table>
+          <tr><td style="width:40%">D1 Trend</td><td>${trade.d1_trend || '—'}</td></tr>
+          <tr><td>H4 Zone</td><td>${trade.h4_zone_type || '—'} ${trade.h4_zone_upper ? `(${trade.h4_zone_upper} – ${trade.h4_zone_lower})` : ''}</td></tr>
+          <tr><td>H1 Pattern</td><td>${trade.h1_pattern || '—'}</td></tr>
+          <tr><td>Fib Level</td><td>${trade.fib_level ? trade.fib_level + '%' : '—'}</td></tr>
+          <tr><td>Break Even</td><td>${trade.break_even_applied ? '✅ Applied' : '❌ Not Applied'}</td></tr>
+          <tr><td>Actual RR</td><td>${trade.rr_actual?.toFixed(2) || '—'}</td></tr>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 12px">✅ Rule Checklist (R1-R16)</h3>
+        ${(trade.rules || []).map(r => `
+          <div class="rule-check">
+            <span class="icon">${r.matched ? '✅' : '❌'}</span>
+            <span class="name"><strong>${r.rule_id}</strong> ${r.rule_name}</span>
+            <span class="detail">${r.details && Object.keys(JSON.parse(r.details || '{}')).length ? JSON.stringify(JSON.parse(r.details)) : ''}</span>
+          </div>
+        `).join('') || '<div style="color:var(--text-muted);padding:12px">No rule data recorded</div>'}
+      </div>
+    `;
+    modal.style.display = 'flex';
+  } catch (e) {
+    alert('Failed to load trade detail');
+  }
+}
+</script>

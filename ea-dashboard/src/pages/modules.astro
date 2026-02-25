@@ -1,0 +1,24 @@
+---
+import Layout from '../layouts/Layout.astro';
+import arch from '../data/architecture.json';
+---
+<Layout title="Module Explorer" activePage="modules">
+  <div class="page-header">
+    <h1>📦 Module Explorer</h1>
+    <p class="subtitle">Function signatures and purpose for every public API</p>
+  </div>
+
+  <div class="module-grid">
+    {arch.modules.map((m) => (
+      <div class="module-card">
+        <div class="mod-name">{m.name}</div>
+        <div class="mod-desc">{m.desc}</div>
+        <ul class="fn-list">
+          {m.fns.map((fn) => (
+            <li>{fn}</li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+</Layout>

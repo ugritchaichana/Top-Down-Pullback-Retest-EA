@@ -1,0 +1,76 @@
+---
+import Layout from '../layouts/Layout.astro';
+import arch from '../data/architecture.json';
+---
+<Layout title="Architecture" activePage="architecture">
+  <div class="page-header">
+    <h1>🏗️ Architecture</h1>
+    <p class="subtitle">10 modules — Modular state machine design with per-symbol evaluation</p>
+  </div>
+
+  <div class="card">
+    <h2>🔄 Data Flow Pipeline</h2>
+    <table>
+      <thead><tr><th>Step</th><th>Module</th><th>Input</th><th>Output</th><th>Optimization</th></tr></thead>
+      <tbody>
+        {arch.dataFlow.map((d) => (
+          <tr>
+            <td>{d.step}</td>
+            <td style="font-family:monospace;color:var(--accent-blue)">{d.module}</td>
+            <td>{d.input}</td>
+            <td>{d.output}</td>
+            <td>{d.opt}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>📁 File Structure</h2>
+    <table>
+      <thead><tr><th>File</th><th>Lines</th><th>Purpose</th></tr></thead>
+      <tbody>
+        {arch.modules.map((m) => (
+          <tr>
+            <td style="color:var(--accent-blue);font-family:monospace">{m.name}</td>
+            <td>~{m.lines}</td>
+            <td>{m.desc}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>🔗 Dependency Graph</h2>
+    <table>
+      <thead><tr><th>Module</th><th>Depends On</th></tr></thead>
+      <tbody>
+        {arch.dependencies.map((d) => (
+          <tr>
+            <td style="font-family:monospace">{d.module}</td>
+            <td>{d.deps.length > 0 ? d.deps.join(', ') : '(none — leaf)'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>⚡ State Machine</h2>
+    <table>
+      <thead><tr><th>State</th><th>Description</th><th>Trigger</th><th>Next</th></tr></thead>
+      <tbody>
+        {arch.states.map((s) => (
+          <tr>
+            <td><span class={`badge badge-${s.badge}`}>{s.state}</span></td>
+            <td>{s.desc}</td>
+            <td>{s.trigger}</td>
+            <td>{s.next}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Layout>

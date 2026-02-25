@@ -1,0 +1,575 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Backtest Lab" activePage="backtest">
+  <div class="page-header">
+    <h1>🧪 Backtest Lab</h1>
+    <p class="subtitle">เลือกคู่สกุลเงินและช่วงเวลา ปรับ settings แล้วรัน backtest บนข้อมูลจริงจาก MT5</p>
+  </div>
+
+  <!-- Config Form -->
+  <div class="card" id="config-panel">
+    <h2>⚙️ ตั้งค่า Backtest</h2>
+
+    <!-- Basic Settings -->
+    <div class="form-grid">
+      <div class="form-group">
+        <label>คู่สกุลเงิน (Symbol)</label>
+        <select id="bt-symbol" class="form-input">
+          <option value="XAUUSD.iux">XAUUSD (Gold)</option>
+          <option value="EURUSD.iux">EURUSD</option>
+          <option value="EURGBP.iux">EURGBP</option>
+          <option value="GBPUSD.iux">GBPUSD</option>
+          <option value="EURJPY.iux">EURJPY</option>
+          <option value="GBPJPY.iux">GBPJPY</option>
+          <option value="AUDUSD.iux">AUDUSD</option>
+          <option value="USDCHF.iux">USDCHF</option>
+          <option value="NZDUSD.iux">NZDUSD</option>
+          <option value="USDCAD.iux">USDCAD</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>วันเริ่มต้น</label>
+        <input type="date" id="bt-start" class="form-input" />
+      </div>
+      <div class="form-group">
+        <label>วันสิ้นสุด</label>
+        <input type="date" id="bt-end" class="form-input" />
+      </div>
+      <div class="form-group">
+        <label>ทุนเริ่มต้น ($)</label>
+        <input type="number" id="bt-balance" class="form-input" value="10000" min="100" step="100" />
+      </div>
+      <div class="form-group">
+        <label>ความเสี่ยง (%)</label>
+        <input type="number" id="bt-risk" class="form-input" value="1.0" min="0.1" max="10" step="0.1" />
+      </div>
+    </div>
+
+    <!-- Advanced Settings Accordion -->
+    <div class="advanced-section">
+      <button class="advanced-toggle" id="toggle-advanced" type="button">
+        <span class="toggle-icon">▸</span>
+        <span>⚡ ตั้งค่าขั้นสูง</span>
+      </button>
+      <div class="advanced-body" id="advanced-body">
+
+        <div class="section-label">📐 Risk & Reward</div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Min RR Ratio</label>
+            <input type="number" id="bt-min-rr" class="form-input" value="3.0" min="1.0" max="10" step="0.5" />
+            <span class="hint">1:3 = TP ห่างจาก Entry เป็น 3 เท่าของ SL</span>
+          </div>
+          <div class="form-group">
+            <label>SL Buffer (Pips)</label>
+            <input type="number" id="bt-sl-buffer" class="form-input" value="5.0" min="0" max="30" step="1" />
+            <span class="hint">ระยะเผื่อเลย Swing สำหรับ Stop Loss</span>
+          </div>
+        </div>
+
+        <div class="section-label" style="margin-top:20px">🛠️ เปิด/ปิดเครื่องมือ</div>
+        <div class="toggle-grid">
+          <label class="toggle-card">
+            <div class="toggle-info">
+              <span class="toggle-title">📊 Fibonacci Retracement</span>
+              <span class="toggle-desc">หา Entry จาก Fib 50%-61.8%</span>
+            </div>
+            <input type="checkbox" id="bt-use-fib" class="toggle-check" checked />
+            <span class="toggle-slider"></span>
+          </label>
+          <label class="toggle-card">
+            <div class="toggle-info">
+              <span class="toggle-title">🏗️ H4 Supply & Demand Zones</span>
+              <span class="toggle-desc">กรอง Entry ให้อยู่ใกล้โซน S&D</span>
+            </div>
+            <input type="checkbox" id="bt-use-zones" class="toggle-check" checked />
+            <span class="toggle-slider"></span>
+          </label>
+          <label class="toggle-card">
+            <div class="toggle-info">
+              <span class="toggle-title">🛡️ Break-Even</span>
+              <span class="toggle-desc">ย้าย SL ไปที่ Entry เมื่อ RR ถึง 1:1</span>
+            </div>
+            <input type="checkbox" id="bt-use-be" class="toggle-check" checked />
+            <span class="toggle-slider"></span>
+          </label>
+          <label class="toggle-card">
+            <div class="toggle-info">
+              <span class="toggle-title">📰 News Filter</span>
+              <span class="toggle-desc">หลีกเลี่ยงเทรดช่วงข่าวสำคัญ</span>
+            </div>
+            <input type="checkbox" id="bt-use-news" class="toggle-check" />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <button id="btn-run" class="btn-run">🚀 Run Backtest</button>
+      <span id="bt-status" class="bt-status"></span>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="card" id="progress-panel" style="display:none">
+    <div class="progress-header">
+      <div class="spinner"></div>
+      <h3 id="progress-text">กำลังรัน backtest...</h3>
+    </div>
+    <div class="progress-bar" style="margin-top:12px"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+    <p class="progress-detail" id="progress-detail">กำลังดึงข้อมูลจาก MT5...</p>
+  </div>
+
+  <!-- Results -->
+  <div id="results-panel" style="display:none">
+    <!-- KPI Summary -->
+    <div class="card result-header" id="result-header">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <div>
+          <h2 id="result-title">📊 ผลการ Backtest</h2>
+          <p class="subtitle" id="result-subtitle"></p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btn-export" class="btn-export">📥 Export CSV</button>
+          <button id="btn-new" class="btn-secondary">🔄 Backtest ใหม่</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-grid" id="result-kpis"></div>
+
+    <!-- Active Tools Badge -->
+    <div class="card" id="active-tools-card">
+      <h3 style="margin-bottom:10px;font-size:14px;color:var(--text-secondary)">🛠️ เครื่องมือที่ใช้ในการทดสอบ</h3>
+      <div id="active-tools-badges"></div>
+    </div>
+
+    <!-- Equity Curve -->
+    <div class="card">
+      <h2>📈 Equity Curve</h2>
+      <div class="chart-wrap" style="height:350px"><canvas id="bt-equity-chart"></canvas></div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-grid">
+      <div class="card">
+        <h2>🎯 Win / Loss</h2>
+        <div class="chart-wrap"><canvas id="bt-winloss-chart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>📊 Rejection Reasons</h2>
+        <div class="chart-wrap"><canvas id="bt-rejection-chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Trade List -->
+    <div class="card">
+      <h2>📋 รายการ Trade (<span id="trade-count">0</span>)</h2>
+      <div style="overflow-x:auto">
+        <table id="bt-trade-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Dir</th><th>Entry</th><th>SL</th><th>TP</th>
+              <th>Close</th><th>PnL</th><th>RR</th><th>Reason</th>
+              <th>Rules</th><th>Duration</th>
+            </tr>
+          </thead>
+          <tbody id="bt-trade-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Signal Analysis -->
+    <div class="card">
+      <h2>🔍 Signal Analysis</h2>
+      <div class="stats-grid" id="signal-stats"></div>
+    </div>
+  </div>
+</Layout>
+
+<style>
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label { font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+.form-input {
+  background: var(--bg-primary); border: 1px solid var(--border); color: var(--text-primary);
+  border-radius: 8px; padding: 10px 14px; font-size: 14px; font-family: inherit;
+  outline: none; transition: all 0.2s;
+}
+.form-input:focus { border-color: var(--accent-blue); box-shadow: 0 0 0 3px rgba(79,195,247,0.1); }
+.hint { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+/* Advanced Section */
+.advanced-section { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 16px; }
+.advanced-toggle {
+  background: none; border: none; color: var(--accent-blue); cursor: pointer;
+  font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px;
+  padding: 8px 0; font-family: inherit; transition: color 0.2s;
+}
+.advanced-toggle:hover { color: #29b6f6; }
+.toggle-icon { font-size: 12px; transition: transform 0.3s; display: inline-block; }
+.toggle-icon.open { transform: rotate(90deg); }
+.advanced-body {
+  max-height: 0; overflow: hidden; transition: max-height 0.4s ease, opacity 0.3s;
+  opacity: 0;
+}
+.advanced-body.open { max-height: 600px; opacity: 1; margin-top: 16px; }
+.section-label { font-size: 13px; font-weight: 700; color: var(--text-secondary); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+/* Toggle Cards */
+.toggle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.toggle-card {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg-primary); border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px 16px; cursor: pointer;
+  transition: all 0.2s; position: relative;
+}
+.toggle-card:hover { border-color: rgba(79,195,247,0.3); background: rgba(79,195,247,0.03); }
+.toggle-info { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.toggle-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.toggle-desc { font-size: 11px; color: var(--text-muted); }
+.toggle-check { display: none; }
+.toggle-slider {
+  width: 44px; height: 24px; border-radius: 12px;
+  background: rgba(255,255,255,0.1); position: relative;
+  transition: background 0.3s; flex-shrink: 0; margin-left: 12px;
+}
+.toggle-slider::after {
+  content: ''; position: absolute; top: 3px; left: 3px;
+  width: 18px; height: 18px; border-radius: 50%; background: #666;
+  transition: all 0.3s;
+}
+.toggle-check:checked + .toggle-slider { background: rgba(79,195,247,0.3); }
+.toggle-check:checked + .toggle-slider::after { transform: translateX(20px); background: var(--accent-blue); }
+
+/* Buttons */
+.btn-run {
+  background: linear-gradient(135deg, #4fc3f7, #29b6f6); color: #0a0a1a;
+  border: none; border-radius: 10px; padding: 12px 32px; font-size: 15px;
+  font-weight: 700; cursor: pointer; transition: all 0.3s;
+  box-shadow: 0 4px 20px rgba(79,195,247,0.3);
+}
+.btn-run:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(79,195,247,0.4); }
+.btn-run:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-secondary {
+  background: rgba(79,195,247,0.08); color: var(--accent-blue);
+  border: 1px solid rgba(79,195,247,0.2); border-radius: 8px;
+  padding: 8px 20px; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-secondary:hover { background: rgba(79,195,247,0.15); }
+.btn-export {
+  background: linear-gradient(135deg, #66bb6a, #4caf50); color: #fff;
+  border: none; border-radius: 8px; padding: 8px 20px; font-size: 13px;
+  font-weight: 600; cursor: pointer; transition: all 0.2s;
+  box-shadow: 0 2px 10px rgba(76,175,80,0.3);
+}
+.btn-export:hover { transform: translateY(-1px); box-shadow: 0 4px 15px rgba(76,175,80,0.4); }
+
+/* Tool badges in results */
+.tool-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
+  margin: 4px;
+}
+.tool-badge.on { background: rgba(76,175,80,0.15); color: #4caf50; border: 1px solid rgba(76,175,80,0.3); }
+.tool-badge.off { background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid var(--border); text-decoration: line-through; opacity: 0.5; }
+
+.bt-status { font-size: 13px; color: var(--text-muted); }
+.progress-header { display: flex; align-items: center; gap: 12px; }
+.progress-header h3 { font-size: 16px; color: var(--accent-blue); }
+.progress-detail { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+.spinner {
+  width: 24px; height: 24px; border: 3px solid rgba(79,195,247,0.2);
+  border-top-color: var(--accent-blue); border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.result-header { border-left: 4px solid var(--accent-blue); }
+.pnl-pos { color: var(--accent-green) !important; font-weight: 700; }
+.pnl-neg { color: var(--accent-red) !important; font-weight: 700; }
+.rules-cell { font-size: 10px; max-width: 180px; word-break: break-word; color: var(--text-muted); }
+</style>
+
+<script is:inline>
+const API = 'http://localhost:8000';
+let equityChart = null, winlossChart = null, rejectionChart = null;
+let lastBacktestConfig = null;
+
+// Set default dates
+document.addEventListener('DOMContentLoaded', () => {
+  const end = new Date();
+  const start = new Date();
+  start.setMonth(start.getMonth() - 3);
+  document.getElementById('bt-start').value = start.toISOString().slice(0, 10);
+  document.getElementById('bt-end').value = end.toISOString().slice(0, 10);
+
+  document.getElementById('btn-run').addEventListener('click', runBacktest);
+  document.getElementById('btn-new').addEventListener('click', resetToConfig);
+  document.getElementById('btn-export').addEventListener('click', exportCSV);
+
+  // Advanced toggle
+  document.getElementById('toggle-advanced').addEventListener('click', () => {
+    const body = document.getElementById('advanced-body');
+    const icon = document.querySelector('.toggle-icon');
+    body.classList.toggle('open');
+    icon.classList.toggle('open');
+  });
+});
+
+// Load Chart.js
+const cs = document.createElement('script');
+cs.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+cs.onload = () => {
+  Chart.defaults.color = '#9e9e9e';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.04)';
+};
+document.head.appendChild(cs);
+
+function getConfig() {
+  return {
+    symbol: document.getElementById('bt-symbol').value,
+    start_date: document.getElementById('bt-start').value,
+    end_date: document.getElementById('bt-end').value,
+    initial_balance: parseFloat(document.getElementById('bt-balance').value),
+    risk_percent: parseFloat(document.getElementById('bt-risk').value),
+    min_rr: parseFloat(document.getElementById('bt-min-rr').value),
+    sl_buffer_pips: parseFloat(document.getElementById('bt-sl-buffer').value),
+    use_fib: document.getElementById('bt-use-fib').checked,
+    use_zones: document.getElementById('bt-use-zones').checked,
+    use_break_even: document.getElementById('bt-use-be').checked,
+    use_news_filter: document.getElementById('bt-use-news').checked,
+  };
+}
+
+async function runBacktest() {
+  const btn = document.getElementById('btn-run');
+  const progress = document.getElementById('progress-panel');
+  const results = document.getElementById('results-panel');
+  const status = document.getElementById('bt-status');
+  const progressFill = document.getElementById('progress-fill');
+  const progressDetail = document.getElementById('progress-detail');
+
+  btn.disabled = true;
+  results.style.display = 'none';
+  progress.style.display = 'block';
+  status.textContent = '';
+
+  // Animate progress
+  let pct = 0;
+  const progInterval = setInterval(() => {
+    pct = Math.min(pct + Math.random() * 8, 90);
+    progressFill.style.width = pct + '%';
+    if (pct < 30) progressDetail.textContent = 'กำลังดึงข้อมูล D1/H4/H1 จาก MT5...';
+    else if (pct < 60) progressDetail.textContent = 'กำลังวิเคราะห์ Trend + Zone + Signal...';
+    else progressDetail.textContent = 'กำลังคำนวณ KPIs + สร้าง Equity Curve...';
+  }, 300);
+
+  try {
+    const body = getConfig();
+    lastBacktestConfig = body;
+
+    const resp = await fetch(`${API}/api/backtest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+    clearInterval(progInterval);
+    progressFill.style.width = '100%';
+
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || 'Backtest failed');
+    }
+
+    const data = await resp.json();
+
+    if (data.status === 'error') {
+      throw new Error(data.error || 'Unknown error');
+    }
+
+    // Show results after brief delay
+    await new Promise(r => setTimeout(r, 500));
+    progress.style.display = 'none';
+    showResults(data, body);
+
+  } catch (e) {
+    clearInterval(progInterval);
+    progress.style.display = 'none';
+    status.textContent = `❌ Error: ${e.message}`;
+    status.style.color = 'var(--accent-red)';
+    btn.disabled = false;
+  }
+}
+
+async function exportCSV() {
+  if (!lastBacktestConfig) return;
+
+  const btn = document.getElementById('btn-export');
+  btn.textContent = '⏳ Exporting...';
+  btn.disabled = true;
+
+  try {
+    const resp = await fetch(`${API}/api/backtest/export-csv`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(lastBacktestConfig),
+    });
+
+    // Check if we got CSV back
+    const contentType = resp.headers.get('content-type');
+    if (contentType && contentType.includes('text/csv')) {
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backtest_${lastBacktestConfig.symbol}_${lastBacktestConfig.start_date}_${lastBacktestConfig.end_date}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } else {
+      const data = await resp.json();
+      if (data.status === 'error') throw new Error(data.error);
+    }
+  } catch (e) {
+    alert(`Export failed: ${e.message}`);
+  } finally {
+    btn.textContent = '📥 Export CSV';
+    btn.disabled = false;
+  }
+}
+
+function showResults(data, config) {
+  const results = document.getElementById('results-panel');
+  results.style.display = 'block';
+  document.getElementById('config-panel').style.display = 'none';
+
+  // Header
+  document.getElementById('result-title').textContent = `📊 ผล Backtest: ${config.symbol}`;
+  document.getElementById('result-subtitle').textContent =
+    `${config.start_date} → ${config.end_date} | ทุน: $${config.initial_balance.toLocaleString()} | Risk: ${config.risk_percent}% | RR: 1:${config.min_rr} | ใช้เวลา: ${data.execution_time}s`;
+
+  // Active tools badges
+  const toolsBadges = document.getElementById('active-tools-badges');
+  toolsBadges.innerHTML = `
+    <span class="tool-badge ${config.use_fib ? 'on' : 'off'}">📊 Fibonacci ${config.use_fib ? '✓' : '✗'}</span>
+    <span class="tool-badge ${config.use_zones ? 'on' : 'off'}">🏗️ S&D Zones ${config.use_zones ? '✓' : '✗'}</span>
+    <span class="tool-badge ${config.use_break_even ? 'on' : 'off'}">🛡️ Break-Even ${config.use_break_even ? '✓' : '✗'}</span>
+    <span class="tool-badge ${config.use_news_filter ? 'on' : 'off'}">📰 News Filter ${config.use_news_filter ? '✓' : '✗'}</span>
+    <span class="tool-badge on">📐 Min RR: 1:${config.min_rr}</span>
+    <span class="tool-badge on">🎯 SL Buffer: ${config.sl_buffer_pips} pips</span>
+  `;
+
+  // KPI Cards
+  const kpis = document.getElementById('result-kpis');
+  const pnlClass = data.net_profit >= 0 ? 'pnl-pos' : 'pnl-neg';
+  kpis.innerHTML = `
+    <div class="stat-card"><div class="label">Total Trades</div><div class="value" style="color:var(--accent-blue)">${data.total_trades}</div></div>
+    <div class="stat-card"><div class="label">Win Rate</div><div class="value" style="color:var(--accent-green)">${data.win_rate}%</div><div class="sub">${data.wins}W / ${data.losses}L</div></div>
+    <div class="stat-card"><div class="label">Net Profit</div><div class="value ${pnlClass}">$${data.net_profit.toFixed(2)}</div></div>
+    <div class="stat-card"><div class="label">Profit Factor</div><div class="value" style="color:var(--accent-purple)">${data.profit_factor}</div></div>
+    <div class="stat-card"><div class="label">Max Drawdown</div><div class="value" style="color:var(--accent-red)">${data.max_drawdown}%</div></div>
+    <div class="stat-card"><div class="label">Avg RR</div><div class="value" style="color:var(--accent-teal)">${data.avg_rr}</div></div>
+    <div class="stat-card"><div class="label">Best Trade</div><div class="value pnl-pos">$${data.best_trade.toFixed(2)}</div></div>
+    <div class="stat-card"><div class="label">Worst Trade</div><div class="value pnl-neg">$${data.worst_trade.toFixed(2)}</div></div>
+  `;
+
+  // Equity Curve
+  if (equityChart) equityChart.destroy();
+  equityChart = new Chart(document.getElementById('bt-equity-chart'), {
+    type: 'line',
+    data: {
+      labels: data.equity_curve.map(p => { const d = new Date(p.time); return d.toLocaleDateString(); }),
+      datasets: [{
+        label: 'Equity', data: data.equity_curve.map(p => p.equity),
+        borderColor: '#4fc3f7', backgroundColor: 'rgba(79,195,247,0.06)',
+        fill: true, tension: 0.3, borderWidth: 2, pointRadius: 2,
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { grid: { color: 'rgba(255,255,255,0.04)' } },
+        x: { grid: { display: false }, ticks: { maxTicksLimit: 15 } }
+      }
+    }
+  });
+
+  // Win/Loss Chart
+  if (winlossChart) winlossChart.destroy();
+  winlossChart = new Chart(document.getElementById('bt-winloss-chart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Wins', 'Losses'],
+      datasets: [{ data: [data.wins, data.losses], backgroundColor: ['#4caf50', '#f44336'], borderColor: 'transparent' }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'bottom' } } }
+  });
+
+  // Rejection Chart
+  if (rejectionChart) rejectionChart.destroy();
+  const rejKeys = Object.keys(data.rejection_reasons || {});
+  const rejVals = Object.values(data.rejection_reasons || {});
+  if (rejKeys.length) {
+    rejectionChart = new Chart(document.getElementById('bt-rejection-chart'), {
+      type: 'bar',
+      data: {
+        labels: rejKeys,
+        datasets: [{ label: 'Count', data: rejVals, backgroundColor: '#ff9800', borderRadius: 6 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+        plugins: { legend: { display: false } },
+        scales: { x: { grid: { color: 'rgba(255,255,255,0.04)' } }, y: { grid: { display: false } } }
+      }
+    });
+  }
+
+  // Trade count
+  document.getElementById('trade-count').textContent = data.total_trades;
+
+  // Trade table
+  const tbody = document.getElementById('bt-trade-body');
+  if (!data.trades.length) {
+    tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:30px;color:var(--text-muted)">ไม่มี trade ในช่วงนี้</td></tr>';
+  } else {
+    tbody.innerHTML = data.trades.map(t => {
+      const durMs = t.close_time && t.open_time ? new Date(t.close_time) - new Date(t.open_time) : 0;
+      const durH = Math.round(durMs / 3600000);
+      return `<tr>
+        <td>${t.id}</td>
+        <td><span class="badge badge-${t.direction === 'BUY' ? 'pass' : 'danger'}">${t.direction}</span></td>
+        <td>${t.entry_price}</td><td>${t.sl}</td><td>${t.tp}</td>
+        <td>${t.close_price || '—'}</td>
+        <td class="${t.pnl >= 0 ? 'pnl-pos' : 'pnl-neg'}">$${t.pnl.toFixed(2)}</td>
+        <td>${t.rr_actual.toFixed(2)}</td>
+        <td><span class="badge badge-${t.close_reason.includes('TP') ? 'pass' : t.close_reason.includes('SL') ? 'danger' : 'warn'}">${t.close_reason}</span></td>
+        <td class="rules-cell">${(t.rules_matched || []).join(', ')}</td>
+        <td>${durH}h</td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Signal stats
+  const sigStats = document.getElementById('signal-stats');
+  sigStats.innerHTML = `
+    <div class="stat-card"><div class="label">Signals Generated</div><div class="value" style="color:var(--accent-blue)">${data.signals_generated}</div></div>
+    <div class="stat-card"><div class="label">Signals Rejected</div><div class="value" style="color:var(--accent-orange)">${data.signals_rejected}</div></div>
+    <div class="stat-card"><div class="label">Trades Executed</div><div class="value" style="color:var(--accent-green)">${data.total_trades}</div></div>
+    <div class="stat-card"><div class="label">Max Consec. Losses</div><div class="value" style="color:var(--accent-red)">${data.max_consecutive_losses}</div></div>
+  `;
+
+  // Scroll to results
+  results.scrollIntoView({ behavior: 'smooth' });
+}
+
+function resetToConfig() {
+  document.getElementById('results-panel').style.display = 'none';
+  document.getElementById('config-panel').style.display = 'block';
+  document.getElementById('btn-run').disabled = false;
+  document.getElementById('bt-status').textContent = '';
+}
+</script>

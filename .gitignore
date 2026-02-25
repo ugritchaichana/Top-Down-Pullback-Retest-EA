@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual Environment
+.venv/
+venv/
+env/
+
+# Testing
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# Runtime Data
+logs/
+data/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Astro Dashboard
+ea-dashboard/node_modules/
+ea-dashboard/.astro/
+ea-dashboard/dist/
+ea-dashboard/bun.lock
+
+# Old output files (if recreated)
+test_output.txt
+test_results.txt
+test_results2.txt

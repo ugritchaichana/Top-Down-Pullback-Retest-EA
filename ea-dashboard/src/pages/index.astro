@@ -1,0 +1,259 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Live Dashboard" activePage="overview">
+  <div class="page-header">
+    <h1>📊 Live Dashboard</h1>
+    <p class="subtitle">Real-time KPIs & Equity Curve — Connected to MT5 via API</p>
+    <div id="conn-status" class="conn-badge conn-disconnected">● Disconnected</div>
+  </div>
+
+  <!-- Live KPI Cards -->
+  <div class="stats-grid" id="kpi-grid">
+    <div class="stat-card">
+      <div class="label">Equity</div>
+      <div class="value" id="kpi-equity" style="color:var(--accent-blue)">—</div>
+      <div class="sub">MT5 Account</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Net Profit</div>
+      <div class="value" id="kpi-net-profit" style="color:var(--accent-green)">—</div>
+      <div class="sub">All closed trades</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Win Rate</div>
+      <div class="value" id="kpi-win-rate" style="color:var(--accent-teal)">—</div>
+      <div class="sub">Target: 35–45%</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Profit Factor</div>
+      <div class="value" id="kpi-pf" style="color:var(--accent-purple)">—</div>
+      <div class="sub">Target: ≥ 1.50</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Max Drawdown</div>
+      <div class="value" id="kpi-dd" style="color:var(--accent-red)">—</div>
+      <div class="sub">Target: ≤ 20%</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Total Trades</div>
+      <div class="value" id="kpi-total" style="color:var(--accent-orange)">—</div>
+      <div class="sub" id="kpi-open">0 open</div>
+    </div>
+  </div>
+
+  <!-- Equity Curve -->
+  <div class="card">
+    <h2>📈 Equity Curve</h2>
+    <div class="chart-wrap" style="height:350px"><canvas id="equityChart"></canvas></div>
+  </div>
+
+  <!-- Symbol Stats -->
+  <div class="charts-grid">
+    <div class="card">
+      <h2>💱 Per-Symbol Performance</h2>
+      <div class="chart-wrap"><canvas id="symbolChart"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>📊 Win/Loss Distribution</h2>
+      <div class="chart-wrap"><canvas id="winLossChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Recent Activity Feed -->
+  <div class="card">
+    <h2>⚡ Recent Activity</h2>
+    <div id="activity-feed" class="activity-feed">
+      <div class="alert-box alert-info">
+        <span>🔄</span><div>Connecting to API...</div>
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<style>
+.conn-badge {
+  display: inline-flex; align-items: center; padding: 4px 12px;
+  border-radius: 20px; font-size: 12px; font-weight: 600; margin-top: 8px;
+}
+.conn-connected { background: rgba(76,175,80,0.12); color: var(--accent-green); border: 1px solid rgba(76,175,80,0.25); }
+.conn-disconnected { background: rgba(244,67,54,0.12); color: var(--accent-red); border: 1px solid rgba(244,67,54,0.25); }
+.activity-feed { max-height: 400px; overflow-y: auto; }
+.activity-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.03);
+  font-size: 13px; color: var(--text-secondary);
+  animation: fadeIn 0.3s ease;
+}
+.activity-item .time { font-size: 11px; color: var(--text-muted); white-space: nowrap; min-width: 70px; }
+.activity-item .cat { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; }
+.cat-TRADE_ENTRY { background: rgba(76,175,80,0.1); color: var(--accent-green); }
+.cat-TRADE_REJECTED { background: rgba(255,152,0,0.1); color: var(--accent-orange); }
+.cat-STATE_CHANGE { background: rgba(79,195,247,0.1); color: var(--accent-blue); }
+.cat-NEWS_FILTER { background: rgba(244,67,54,0.1); color: var(--accent-red); }
+.cat-SYSTEM { background: rgba(171,71,188,0.1); color: var(--accent-purple); }
+.kpi-pulse { animation: kpiPulse 0.6s ease; }
+@keyframes kpiPulse { 0%{transform:scale(1)} 50%{transform:scale(1.08)} 100%{transform:scale(1)} }
+</style>
+
+<script is:inline>
+const API = 'http://localhost:8000';
+let ws = null;
+let equityChart = null;
+let symbolChart = null;
+let winLossChart = null;
+
+// ─── Load Chart.js ───
+const chartScript = document.createElement('script');
+chartScript.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+chartScript.onload = () => { initCharts(); loadInitialData(); connectWS(); };
+document.head.appendChild(chartScript);
+
+function initCharts() {
+  Chart.defaults.color = '#9e9e9e';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.04)';
+
+  equityChart = new Chart(document.getElementById('equityChart'), {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Equity', data: [], borderColor: '#4fc3f7', backgroundColor: 'rgba(79,195,247,0.08)', fill: true, tension: 0.3, borderWidth: 2, pointRadius: 3 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: 'rgba(255,255,255,0.04)' } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 15 } } } }
+  });
+
+  symbolChart = new Chart(document.getElementById('symbolChart'), {
+    type: 'bar',
+    data: { labels: [], datasets: [{ label: 'Net PnL', data: [], backgroundColor: [], borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { color: 'rgba(255,255,255,0.04)' } }, x: { grid: { display: false } } } }
+  });
+
+  winLossChart = new Chart(document.getElementById('winLossChart'), {
+    type: 'doughnut',
+    data: { labels: ['Wins', 'Losses'], datasets: [{ data: [0, 0], backgroundColor: ['#4caf50', '#f44336'], borderColor: 'transparent' }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '60%', plugins: { legend: { position: 'bottom' } } }
+  });
+}
+
+async function loadInitialData() {
+  try {
+    // Load KPIs
+    const kpis = await fetch(`${API}/api/kpis`).then(r => r.json());
+    updateKPIs(kpis);
+
+    // Load equity curve
+    const curve = await fetch(`${API}/api/kpis/equity-curve`).then(r => r.json());
+    updateEquityCurve(curve);
+
+    // Load symbol stats
+    const stats = await fetch(`${API}/api/kpis/symbol-stats`).then(r => r.json());
+    updateSymbolStats(stats);
+
+    // Load recent events
+    const events = await fetch(`${API}/api/events?limit=20`).then(r => r.json());
+    updateActivityFeed(events);
+  } catch (e) {
+    console.warn('API not available:', e.message);
+    document.getElementById('activity-feed').innerHTML =
+      '<div class="alert-box alert-warning"><span>⚠️</span><div>API ไม่พร้อม — กรุณารัน <code>uvicorn api.main:app --port 8000</code></div></div>';
+  }
+}
+
+function connectWS() {
+  const badge = document.getElementById('conn-status');
+  try {
+    ws = new WebSocket('ws://localhost:8000/ws');
+    ws.onopen = () => {
+      badge.className = 'conn-badge conn-connected';
+      badge.textContent = '● Connected';
+      // Keep alive
+      setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 30000);
+    };
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'kpi') updateKPIs(msg.data);
+      if (msg.type === 'trade') { loadInitialData(); }  // Refresh all on trade update
+      if (msg.type === 'event') prependEvent(msg.data);
+    };
+    ws.onclose = () => {
+      badge.className = 'conn-badge conn-disconnected';
+      badge.textContent = '● Disconnected';
+      setTimeout(connectWS, 3000);  // Reconnect
+    };
+    ws.onerror = () => ws.close();
+  } catch (e) {
+    badge.className = 'conn-badge conn-disconnected';
+    badge.textContent = '● Disconnected';
+    setTimeout(connectWS, 5000);
+  }
+}
+
+function updateKPIs(kpis) {
+  const fields = {
+    'kpi-equity': kpis.equity ? `$${kpis.equity.toLocaleString()}` : '—',
+    'kpi-net-profit': kpis.net_profit !== undefined ? `$${kpis.net_profit.toFixed(2)}` : '—',
+    'kpi-win-rate': kpis.win_rate !== undefined ? `${kpis.win_rate}%` : '—',
+    'kpi-pf': kpis.profit_factor !== undefined ? kpis.profit_factor.toFixed(2) : '—',
+    'kpi-dd': kpis.max_drawdown !== undefined ? `${kpis.max_drawdown}%` : '—',
+    'kpi-total': kpis.total_trades !== undefined ? kpis.total_trades : '—',
+  };
+  for (const [id, val] of Object.entries(fields)) {
+    const el = document.getElementById(id);
+    if (el && el.textContent !== String(val)) {
+      el.textContent = val;
+      el.classList.add('kpi-pulse');
+      setTimeout(() => el.classList.remove('kpi-pulse'), 600);
+    }
+  }
+  if (kpis.open_trades !== undefined) {
+    document.getElementById('kpi-open').textContent = `${kpis.open_trades} open`;
+  }
+  // Update win/loss chart
+  if (winLossChart && kpis.total_trades > 0) {
+    const wins = Math.round(kpis.total_trades * kpis.win_rate / 100);
+    winLossChart.data.datasets[0].data = [wins, kpis.total_trades - wins];
+    winLossChart.update();
+  }
+}
+
+function updateEquityCurve(curve) {
+  if (!equityChart || !curve.length) return;
+  equityChart.data.labels = curve.map(p => p.time ? new Date(p.time).toLocaleDateString() : '');
+  equityChart.data.datasets[0].data = curve.map(p => p.equity);
+  equityChart.update();
+}
+
+function updateSymbolStats(stats) {
+  if (!symbolChart || !stats.length) return;
+  symbolChart.data.labels = stats.map(s => s.symbol);
+  symbolChart.data.datasets[0].data = stats.map(s => s.net_pnl);
+  symbolChart.data.datasets[0].backgroundColor = stats.map(s => s.net_pnl >= 0 ? '#4caf50' : '#f44336');
+  symbolChart.update();
+}
+
+function updateActivityFeed(events) {
+  const feed = document.getElementById('activity-feed');
+  if (!events.length) {
+    feed.innerHTML = '<div class="alert-box alert-info"><span>📭</span><div>ยังไม่มี event — รอ EA เริ่มทำงาน</div></div>';
+    return;
+  }
+  feed.innerHTML = events.map(e => `
+    <div class="activity-item">
+      <span class="time">${e.timestamp ? new Date(e.timestamp).toLocaleTimeString() : ''}</span>
+      <span class="cat cat-${e.category}">${e.category}</span>
+      <span>${e.message}</span>
+    </div>
+  `).join('');
+}
+
+function prependEvent(event) {
+  const feed = document.getElementById('activity-feed');
+  const item = document.createElement('div');
+  item.className = 'activity-item';
+  item.innerHTML = `
+    <span class="time">${new Date(event.timestamp).toLocaleTimeString()}</span>
+    <span class="cat cat-${event.category}">${event.category}</span>
+    <span>${event.message}</span>
+  `;
+  feed.prepend(item);
+  // Keep max 30 items
+  while (feed.children.length > 30) feed.lastChild.remove();
+}
+</script>
